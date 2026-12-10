@@ -1,0 +1,343 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account preferences, paper balance, watchlist, and subscription state.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 100 },
+        "referralCode": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
+        "referredByCode": { "type": "string", "maxLength": 32 },
+        "preferredPayoutMethod": { "type": "string", "enum": ["usdt", "usdc", "paypal", "bank", "crypto"] },
+        "paypalEmail": { "type": "string", "maxLength": 254 },
+        "cryptoWalletAddress": { "type": "string", "maxLength": 128 },
+        "bankDetails": { "type": "string", "maxLength": 254 },
+        "paperCashBalance": { "type": "number" },
+        "watchlist": { "type": "array" },
+        "subscriptionStatus": { "type": "string", "enum": ["trial", "active", "paused", "canceled"] },
+        "subscriptionTier": { "type": "string", "enum": ["basic", "pro"] },
+        "billingCycle": { "type": "string", "enum": ["monthly", "annual"] },
+        "trialEndDate": { "type": "string", "maxLength": 64 },
+        "streakMonths": { "type": "number" },
+        "adRevenueBalanceUsd": { "type": "number" },
+        "adImpressionsCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "referralCode",
+        "referredByCode",
+        "preferredPayoutMethod",
+        "paypalEmail",
+        "cryptoWalletAddress",
+        "paperCashBalance",
+        "watchlist",
+        "subscriptionStatus",
+        "subscriptionTier",
+        "billingCycle",
+        "trialEndDate",
+        "streakMonths",
+        "adRevenueBalanceUsd",
+        "adImpressionsCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PortfolioHolding": {
+      "title": "PortfolioHolding",
+      "description": "Paper trading position held by a user for a market pair.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "assetId": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_]+$" },
+        "assetSymbol": { "type": "string", "maxLength": 32 },
+        "assetCategory": { "type": "string", "enum": ["crypto", "forex"] },
+        "quantity": { "type": "number" },
+        "avgBuyPrice": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assetId", "assetSymbol", "assetCategory", "quantity", "avgBuyPrice", "updatedAt"]
+    },
+    "TradeOrder": {
+      "title": "TradeOrder",
+      "description": "Executed or open paper trade order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "assetId": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_]+$" },
+        "assetSymbol": { "type": "string", "maxLength": 32 },
+        "assetCategory": { "type": "string", "enum": ["crypto", "forex"] },
+        "side": { "type": "string", "enum": ["buy", "sell"] },
+        "orderType": { "type": "string", "enum": ["market", "limit"] },
+        "quantity": { "type": "number" },
+        "price": { "type": "number" },
+        "totalValue": { "type": "number" },
+        "status": { "type": "string", "enum": ["filled", "open", "canceled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assetId", "assetSymbol", "assetCategory", "side", "orderType", "quantity", "price", "totalValue", "status", "createdAt", "updatedAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User price alert rule evaluated against live quotes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "assetId": { "type": "string", "maxLength": 32, "pattern": "^[a-z0-9_]+$" },
+        "assetSymbol": { "type": "string", "maxLength": 32 },
+        "targetPrice": { "type": "number" },
+        "direction": { "type": "string", "enum": ["above", "below"] },
+        "triggered": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assetId", "assetSymbol", "targetPrice", "direction", "triggered", "createdAt", "updatedAt"]
+    },
+    "MiningRig": {
+      "title": "MiningRig",
+      "description": "Configured simulated mining rig or pool worker.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "rigName": { "type": "string", "maxLength": 64 },
+        "coin": { "type": "string", "enum": ["BTC", "ETC", "LTC", "XMR", "KAS", "ZEC"] },
+        "mode": { "type": "string", "enum": ["solo", "pool"] },
+        "poolId": { "type": "string", "maxLength": 64 },
+        "hashrateTh": { "type": "number" },
+        "powerWatts": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "stopped"] },
+        "totalRewardsUsd": { "type": "number" },
+        "blocksFound": { "type": "number" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rigName", "coin", "mode", "poolId", "hashrateTh", "powerWatts", "status", "totalRewardsUsd", "blocksFound", "startedAt", "updatedAt"]
+    },
+    "MiningBlock": {
+      "title": "MiningBlock",
+      "description": "Simulated block discovery and reward ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "rigId": { "type": "string", "maxLength": 128 },
+        "poolId": { "type": "string", "maxLength": 64 },
+        "coin": { "type": "string", "enum": ["BTC", "ETC", "LTC", "XMR", "KAS", "ZEC"] },
+        "blockHeight": { "type": "number" },
+        "rewardUsd": { "type": "number" },
+        "rewardCoin": { "type": "number" },
+        "sharePct": { "type": "number" },
+        "mode": { "type": "string", "enum": ["solo", "pool"] },
+        "foundAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "rigId", "poolId", "coin", "blockHeight", "rewardUsd", "rewardCoin", "sharePct", "mode", "foundAt"]
+    },
+    "PartnerLink": {
+      "title": "PartnerLink",
+      "description": "Linked external broker partner account for bonus multiplier tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "partnerId": { "type": "string", "maxLength": 64, "pattern": "^[a-z0-9_-]+$" },
+        "partnerName": { "type": "string", "maxLength": 64 },
+        "accountId": { "type": "string", "maxLength": 64 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "totalBonusPaidOut": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "partnerId", "partnerName", "accountId", "verificationStatus", "totalBonusPaidOut", "createdAt", "updatedAt"]
+    },
+    "AdCredit": {
+      "title": "AdCredit",
+      "description": "Tracked sponsored placement revenue share credit.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "adUnit": { "type": "string", "maxLength": 64 },
+        "revenueCents": { "type": "number" },
+        "userShareCents": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "adUnit", "revenueCents", "userShareCents", "createdAt"]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "User reward withdrawal request submitted for creator review.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "amount": { "type": "number" },
+        "payoutMethod": { "type": "string", "enum": ["usdt", "usdc", "paypal", "bank", "crypto"] },
+        "destination": { "type": "string", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "amount", "payoutMethod", "destination", "status", "createdAt", "updatedAt"]
+    },
+    "SubscriptionPayment": {
+      "title": "SubscriptionPayment",
+      "description": "Subscription payment reference submitted by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "tier": { "type": "string", "enum": ["basic", "pro"] },
+        "billingCycle": { "type": "string", "enum": ["monthly", "annual"] },
+        "paymentMethod": { "type": "string", "enum": ["usdt_bep20", "usdc", "paypal"] },
+        "amountUsd": { "type": "number" },
+        "referenceCode": { "type": "string", "maxLength": 64 },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending", "submitted", "confirmed", "canceled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "tier", "billingCycle", "paymentMethod", "amountUsd", "referenceCode", "txHash", "status", "createdAt", "updatedAt"]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Referral attribution record linking referrer code and referred user.",
+      "type": "object",
+      "properties": {
+        "referrerCode": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
+        "referredUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "referredEmail": { "type": "string", "maxLength": 254 },
+        "status": { "type": "string", "enum": ["pending", "converted"] },
+        "commissionUsd": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerCode", "referredUserId", "referredEmail", "status", "commissionUsd", "createdAt", "updatedAt"]
+    },
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Admin role assignment document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin"] }
+      },
+      "required": ["uid", "role"]
+    },
+    "ColocatedMiner": {
+      "title": "ColocatedMiner",
+      "description": "Owned or colocated ASIC/GPU mining server managed by admin and leased to users.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 64 },
+        "facility": { "type": "string", "maxLength": 64 },
+        "coin": { "type": "string", "enum": ["BTC", "ETC", "LTC", "XMR", "KAS", "ZEC"] },
+        "algo": { "type": "string", "maxLength": 32 },
+        "totalHashrate": { "type": "number" },
+        "allocatedHashrate": { "type": "number" },
+        "powerWatts": { "type": "number" },
+        "priceUsdPerUnitDay": { "type": "number" },
+        "stratumHost": { "type": "string", "maxLength": 128 },
+        "stratumPort": { "type": "number" },
+        "status": { "type": "string", "enum": ["online", "maintenance", "offline"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name", "facility", "coin", "algo", "totalHashrate", "allocatedHashrate",
+        "powerWatts", "priceUsdPerUnitDay", "stratumHost", "stratumPort",
+        "status", "createdAt", "updatedAt"
+      ]
+    },
+    "HashpowerOrder": {
+      "title": "HashpowerOrder",
+      "description": "Cloud marketplace (NiceHash/MRR) or colocated miner hashpower lease order.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "source": { "type": "string", "enum": ["marketplace_nicehash", "marketplace_mrr", "colocated_fleet"] },
+        "minerId": { "type": "string", "maxLength": 128 },
+        "minerName": { "type": "string", "maxLength": 80 },
+        "coin": { "type": "string", "enum": ["BTC", "ETC", "LTC", "XMR", "KAS", "ZEC"] },
+        "mode": { "type": "string", "enum": ["pool", "solo"] },
+        "walletAddress": { "type": "string", "maxLength": 160 },
+        "hashrate": { "type": "number" },
+        "hashrateUnit": { "type": "string", "maxLength": 16 },
+        "durationHours": { "type": "number" },
+        "totalUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["usdt_bep20", "usdc", "paypal", "earnings_balance", "exchange_api"] },
+        "txHash": { "type": "string", "maxLength": 160 },
+        "externalOrderId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["pending_payment", "submitted", "active", "completed", "canceled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "email", "source", "minerId", "minerName", "coin", "mode",
+        "walletAddress", "hashrate", "hashrateUnit", "durationHours", "totalUsd",
+        "paymentMethod", "txHash", "externalOrderId", "status", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-isolated user profile and account balances."
+    },
+    "/users/{userId}/holdings/{assetId}": {
+      "schema": { "$ref": "#/entities/PortfolioHolding" },
+      "description": "User paper portfolio positions."
+    },
+    "/users/{userId}/trades/{tradeId}": {
+      "schema": { "$ref": "#/entities/TradeOrder" },
+      "description": "User paper trade order history."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User price alerts."
+    },
+    "/users/{userId}/miningRigs/{rigId}": {
+      "schema": { "$ref": "#/entities/MiningRig" },
+      "description": "User simulated mining rigs."
+    },
+    "/users/{userId}/miningBlocks/{blockId}": {
+      "schema": { "$ref": "#/entities/MiningBlock" },
+      "description": "User simulated block discovery log."
+    },
+    "/users/{userId}/partnerLinks/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerLink" },
+      "description": "User linked broker partner records."
+    },
+    "/users/{userId}/adCredits/{creditId}": {
+      "schema": { "$ref": "#/entities/AdCredit" },
+      "description": "User ad share credits."
+    },
+    "/withdrawalRequests/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Withdrawal requests accessible to owner and admin."
+    },
+    "/subscriptionPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/SubscriptionPayment" },
+      "description": "Subscription payments accessible to owner and admin."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral attribution records."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role markers."
+    },
+    "/colocatedMiners/{minerId}": {
+      "schema": { "$ref": "#/entities/ColocatedMiner" },
+      "description": "Admin-managed colocated ASIC/GPU mining hardware capacity."
+    },
+    "/hashpowerOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/HashpowerOrder" },
+      "description": "User hashpower lease and marketplace execution orders."
+    }
+  }
+}

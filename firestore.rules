@@ -1,0 +1,640 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection probe document (non-sensitive existence check only)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        (request.auth.token.email == 'uglyhead777@gmail.com') ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidWatchlist(list) {
+      return list is list && list.size() <= 30 && (list.size() == 0 || list[0] is string);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+        'uid', 'email', 'displayName', 'referralCode', 'referredByCode',
+        'preferredPayoutMethod', 'paypalEmail', 'cryptoWalletAddress',
+        'paperCashBalance', 'watchlist', 'subscriptionStatus',
+        'subscriptionTier', 'billingCycle', 'trialEndDate', 'streakMonths',
+        'adRevenueBalanceUsd', 'adImpressionsCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'uid', 'email', 'displayName', 'referralCode', 'referredByCode',
+        'preferredPayoutMethod', 'paypalEmail', 'cryptoWalletAddress', 'bankDetails',
+        'paperCashBalance', 'watchlist', 'subscriptionStatus',
+        'subscriptionTier', 'billingCycle', 'trialEndDate', 'streakMonths',
+        'adRevenueBalanceUsd', 'adImpressionsCount', 'createdAt', 'updatedAt'
+      ]) &&
+      data.uid is string && data.uid == userId && data.uid.size() <= 128 &&
+      data.email is string && data.email.size() <= 254 &&
+      data.displayName is string && data.displayName.size() <= 100 &&
+      data.referralCode is string && data.referralCode.size() >= 3 && data.referralCode.size() <= 32 &&
+      data.referralCode.matches('^[A-Z0-9\\-]+$') &&
+      data.referredByCode is string && data.referredByCode.size() <= 32 &&
+      data.preferredPayoutMethod in ['usdt', 'usdc', 'paypal', 'bank', 'crypto'] &&
+      data.paypalEmail is string && data.paypalEmail.size() <= 254 &&
+      data.cryptoWalletAddress is string && data.cryptoWalletAddress.size() <= 128 &&
+      (!('bankDetails' in data) || (data.bankDetails is string && data.bankDetails.size() <= 254)) &&
+      data.paperCashBalance is number && data.paperCashBalance >= 0 && data.paperCashBalance <= 1000000000 &&
+      isValidWatchlist(data.watchlist) &&
+      data.subscriptionStatus in ['trial', 'active', 'paused', 'canceled'] &&
+      data.subscriptionTier in ['basic', 'pro'] &&
+      data.billingCycle in ['monthly', 'annual'] &&
+      data.trialEndDate is string && data.trialEndDate.size() <= 64 &&
+      data.streakMonths is number && data.streakMonths >= 0 && data.streakMonths <= 1200 &&
+      data.adRevenueBalanceUsd is number && data.adRevenueBalanceUsd >= 0 &&
+      data.adImpressionsCount is number && data.adImpressionsCount >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHolding(data, userId, assetId) {
+      return data.keys().hasAll([
+        'userId', 'assetId', 'assetSymbol', 'assetCategory', 'quantity', 'avgBuyPrice', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'assetId', 'assetSymbol', 'assetCategory', 'quantity', 'avgBuyPrice', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.assetId is string && data.assetId == assetId && data.assetId.size() <= 32 &&
+      data.assetId.matches('^[a-z0-9_]+$') &&
+      data.assetSymbol is string && data.assetSymbol.size() >= 1 && data.assetSymbol.size() <= 32 &&
+      data.assetCategory in ['crypto', 'forex'] &&
+      data.quantity is number && data.quantity > 0 &&
+      data.avgBuyPrice is number && data.avgBuyPrice > 0 &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidTrade(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'assetId', 'assetSymbol', 'assetCategory', 'side',
+        'orderType', 'quantity', 'price', 'totalValue', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'assetId', 'assetSymbol', 'assetCategory', 'side',
+        'orderType', 'quantity', 'price', 'totalValue', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 32 &&
+      data.assetId.matches('^[a-z0-9_]+$') &&
+      data.assetSymbol is string && data.assetSymbol.size() >= 1 && data.assetSymbol.size() <= 32 &&
+      data.assetCategory in ['crypto', 'forex'] &&
+      data.side in ['buy', 'sell'] &&
+      data.orderType in ['market', 'limit'] &&
+      data.quantity is number && data.quantity > 0 &&
+      data.price is number && data.price > 0 &&
+      data.totalValue is number && data.totalValue >= 0 &&
+      data.status in ['filled', 'open', 'canceled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAlert(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'assetId', 'assetSymbol', 'targetPrice', 'direction', 'triggered', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'assetId', 'assetSymbol', 'targetPrice', 'direction', 'triggered', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.assetId is string && data.assetId.size() >= 1 && data.assetId.size() <= 32 &&
+      data.assetId.matches('^[a-z0-9_]+$') &&
+      data.assetSymbol is string && data.assetSymbol.size() >= 1 && data.assetSymbol.size() <= 32 &&
+      data.targetPrice is number && data.targetPrice > 0 &&
+      data.direction in ['above', 'below'] &&
+      data.triggered is bool &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMiningRig(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'rigName', 'coin', 'mode', 'poolId', 'hashrateTh',
+        'powerWatts', 'status', 'totalRewardsUsd', 'blocksFound', 'startedAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'rigName', 'coin', 'mode', 'poolId', 'hashrateTh',
+        'powerWatts', 'status', 'totalRewardsUsd', 'blocksFound', 'startedAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.rigName is string && data.rigName.size() >= 1 && data.rigName.size() <= 64 &&
+      data.coin in ['BTC', 'ETC', 'LTC', 'XMR', 'KAS', 'ZEC'] &&
+      data.mode in ['solo', 'pool'] &&
+      data.poolId is string && data.poolId.size() <= 64 &&
+      data.hashrateTh is number && data.hashrateTh > 0 &&
+      data.powerWatts is number && data.powerWatts >= 0 &&
+      data.status in ['active', 'stopped'] &&
+      data.totalRewardsUsd is number && data.totalRewardsUsd >= 0 &&
+      data.blocksFound is number && data.blocksFound >= 0 &&
+      data.startedAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidMiningBlock(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'rigId', 'poolId', 'coin', 'blockHeight', 'rewardUsd',
+        'rewardCoin', 'sharePct', 'mode', 'foundAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'rigId', 'poolId', 'coin', 'blockHeight', 'rewardUsd',
+        'rewardCoin', 'sharePct', 'mode', 'foundAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.rigId is string && data.rigId.size() >= 1 && data.rigId.size() <= 128 &&
+      data.poolId is string && data.poolId.size() <= 64 &&
+      data.coin in ['BTC', 'ETC', 'LTC', 'XMR', 'KAS', 'ZEC'] &&
+      data.blockHeight is number && data.blockHeight > 0 &&
+      data.rewardUsd is number && data.rewardUsd >= 0 &&
+      data.rewardCoin is number && data.rewardCoin >= 0 &&
+      data.sharePct is number && data.sharePct > 0 && data.sharePct <= 100 &&
+      data.mode in ['solo', 'pool'] &&
+      data.foundAt is timestamp;
+    }
+
+    function isValidPartnerLink(data, userId, partnerId) {
+      return data.keys().hasAll([
+        'userId', 'partnerId', 'partnerName', 'accountId', 'verificationStatus',
+        'totalBonusPaidOut', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'partnerId', 'partnerName', 'accountId', 'verificationStatus',
+        'totalBonusPaidOut', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.partnerId is string && data.partnerId == partnerId && data.partnerId.size() <= 64 &&
+      data.partnerId.matches('^[a-z0-9_\\-]+$') &&
+      data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 64 &&
+      data.accountId is string && data.accountId.size() >= 1 && data.accountId.size() <= 64 &&
+      data.verificationStatus in ['pending', 'approved', 'rejected'] &&
+      data.totalBonusPaidOut is number && data.totalBonusPaidOut >= 0 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidAdCredit(data, userId) {
+      return data.keys().hasAll([
+        'userId', 'adUnit', 'revenueCents', 'userShareCents', 'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'adUnit', 'revenueCents', 'userShareCents', 'createdAt'
+      ]) &&
+      data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+      data.adUnit is string && data.adUnit.size() >= 1 && data.adUnit.size() <= 64 &&
+      data.revenueCents is number && data.revenueCents > 0 && data.revenueCents <= 100 &&
+      data.userShareCents is number && data.userShareCents > 0 && data.userShareCents <= data.revenueCents &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll([
+        'userId', 'email', 'amount', 'payoutMethod', 'destination', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'email', 'amount', 'payoutMethod', 'destination', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+      data.email is string && data.email.size() <= 254 &&
+      data.amount is number && data.amount >= 1 && data.amount <= 100000 &&
+      data.payoutMethod in ['usdt', 'usdc', 'paypal', 'bank', 'crypto'] &&
+      data.destination is string && data.destination.size() >= 3 && data.destination.size() <= 254 &&
+      data.status in ['pending', 'completed', 'rejected'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidSubscriptionPayment(data) {
+      return data.keys().hasAll([
+        'userId', 'email', 'tier', 'billingCycle', 'paymentMethod', 'amountUsd',
+        'referenceCode', 'txHash', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'email', 'tier', 'billingCycle', 'paymentMethod', 'amountUsd',
+        'referenceCode', 'txHash', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+      data.email is string && data.email.size() <= 254 &&
+      data.tier in ['basic', 'pro'] &&
+      data.billingCycle in ['monthly', 'annual'] &&
+      data.paymentMethod in ['usdt_bep20', 'usdc', 'paypal'] &&
+      data.amountUsd is number && data.amountUsd > 0 && data.amountUsd <= 10000 &&
+      data.referenceCode is string && data.referenceCode.size() >= 3 && data.referenceCode.size() <= 64 &&
+      data.txHash is string && data.txHash.size() <= 160 &&
+      data.status in ['pending', 'submitted', 'confirmed', 'canceled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll([
+        'referrerCode', 'referredUserId', 'referredEmail', 'status', 'commissionUsd', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'referrerCode', 'referredUserId', 'referredEmail', 'status', 'commissionUsd', 'createdAt', 'updatedAt'
+      ]) &&
+      data.referrerCode is string && data.referrerCode.size() >= 3 && data.referrerCode.size() <= 32 &&
+      data.referrerCode.matches('^[A-Z0-9\\-]+$') &&
+      data.referredUserId is string && data.referredUserId.size() >= 1 && data.referredUserId.size() <= 128 &&
+      data.referredEmail is string && data.referredEmail.size() <= 254 &&
+      data.status in ['pending', 'converted'] &&
+      data.commissionUsd is number && data.commissionUsd >= 0 && data.commissionUsd <= 1000 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidColocatedMiner(data) {
+      return data.keys().hasAll([
+        'name', 'facility', 'coin', 'algo', 'totalHashrate', 'allocatedHashrate',
+        'powerWatts', 'priceUsdPerUnitDay', 'stratumHost', 'stratumPort',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'name', 'facility', 'coin', 'algo', 'totalHashrate', 'allocatedHashrate',
+        'powerWatts', 'priceUsdPerUnitDay', 'stratumHost', 'stratumPort',
+        'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.name is string && data.name.size() >= 1 && data.name.size() <= 64 &&
+      data.facility is string && data.facility.size() >= 1 && data.facility.size() <= 64 &&
+      data.coin in ['BTC', 'ETC', 'LTC', 'XMR', 'KAS', 'ZEC'] &&
+      data.algo is string && data.algo.size() >= 1 && data.algo.size() <= 32 &&
+      data.totalHashrate is number && data.totalHashrate > 0 &&
+      data.allocatedHashrate is number && data.allocatedHashrate >= 0 && data.allocatedHashrate <= data.totalHashrate &&
+      data.powerWatts is number && data.powerWatts >= 0 &&
+      data.priceUsdPerUnitDay is number && data.priceUsdPerUnitDay > 0 && data.priceUsdPerUnitDay <= 10000 &&
+      data.stratumHost is string && data.stratumHost.size() >= 3 && data.stratumHost.size() <= 128 &&
+      data.stratumPort is number && data.stratumPort >= 1 && data.stratumPort <= 65535 &&
+      data.status in ['online', 'maintenance', 'offline'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidHashpowerOrder(data) {
+      return data.keys().hasAll([
+        'userId', 'email', 'source', 'minerId', 'minerName', 'coin', 'mode',
+        'walletAddress', 'hashrate', 'hashrateUnit', 'durationHours', 'totalUsd',
+        'paymentMethod', 'txHash', 'externalOrderId', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId', 'email', 'source', 'minerId', 'minerName', 'coin', 'mode',
+        'walletAddress', 'hashrate', 'hashrateUnit', 'durationHours', 'totalUsd',
+        'paymentMethod', 'txHash', 'externalOrderId', 'status', 'createdAt', 'updatedAt'
+      ]) &&
+      data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+      data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.email is string && data.email.size() <= 254 &&
+      data.source in ['marketplace_nicehash', 'marketplace_mrr', 'colocated_fleet'] &&
+      data.minerId is string && data.minerId.size() <= 128 &&
+      data.minerName is string && data.minerName.size() >= 1 && data.minerName.size() <= 80 &&
+      data.coin in ['BTC', 'ETC', 'LTC', 'XMR', 'KAS', 'ZEC'] &&
+      data.mode in ['pool', 'solo'] &&
+      data.walletAddress is string && data.walletAddress.size() >= 10 && data.walletAddress.size() <= 160 &&
+      data.hashrate is number && data.hashrate > 0 &&
+      data.hashrateUnit is string && data.hashrateUnit.size() >= 1 && data.hashrateUnit.size() <= 16 &&
+      data.durationHours is number && data.durationHours >= 1 && data.durationHours <= 720 &&
+      data.totalUsd is number && data.totalUsd >= 0 && data.totalUsd <= 100000 &&
+      data.paymentMethod in ['usdt_bep20', 'usdc', 'paypal', 'earnings_balance', 'exchange_api'] &&
+      data.txHash is string && data.txHash.size() <= 160 &&
+      data.externalOrderId is string && data.externalOrderId.size() <= 128 &&
+      data.status in ['pending_payment', 'submitted', 'active', 'completed', 'canceled'] &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+        isVerified() &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().email == request.auth.token.email &&
+        incoming().subscriptionStatus == 'trial' &&
+        incoming().subscriptionTier == 'basic' &&
+        incoming().paperCashBalance == 100000 &&
+        incoming().adRevenueBalanceUsd == 0 &&
+        incoming().adImpressionsCount == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId) &&
+        isVerified() &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().referralCode == existing().referralCode &&
+            incoming().referredByCode == existing().referredByCode &&
+            incoming().subscriptionStatus == existing().subscriptionStatus &&
+            incoming().subscriptionTier == existing().subscriptionTier &&
+            incoming().billingCycle == existing().billingCycle &&
+            incoming().trialEndDate == existing().trialEndDate &&
+            incoming().streakMonths == existing().streakMonths &&
+            (
+              // Action: Update payout routing
+              incoming().diff(existing()).affectedKeys().hasOnly(['preferredPayoutMethod', 'paypalEmail', 'cryptoWalletAddress', 'bankDetails', 'updatedAt']) ||
+              // Action: Update watchlist
+              incoming().diff(existing()).affectedKeys().hasOnly(['watchlist', 'updatedAt']) ||
+              // Action: Paper trade cash balance settlement or reset
+              incoming().diff(existing()).affectedKeys().hasOnly(['paperCashBalance', 'updatedAt']) ||
+              // Action: Record ad credit balance increment
+              (incoming().diff(existing()).affectedKeys().hasOnly(['adRevenueBalanceUsd', 'adImpressionsCount', 'updatedAt']) &&
+                incoming().adRevenueBalanceUsd >= existing().adRevenueBalanceUsd &&
+                incoming().adRevenueBalanceUsd - existing().adRevenueBalanceUsd <= 0.1 &&
+                incoming().adImpressionsCount == existing().adImpressionsCount + 1) ||
+              // Action: Deduct ad balance for withdrawal
+              (incoming().diff(existing()).affectedKeys().hasOnly(['adRevenueBalanceUsd', 'updatedAt']) &&
+                incoming().adRevenueBalanceUsd <= existing().adRevenueBalanceUsd)
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /holdings/{assetId} {
+        allow get: if isValidId(userId) && isValidId(assetId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(assetId) && isVerified() && isOwner(userId) &&
+          isValidHolding(incoming(), userId, assetId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(assetId) && isVerified() && isOwner(userId) &&
+          isValidHolding(incoming(), userId, assetId) &&
+          incoming().userId == existing().userId &&
+          incoming().assetId == existing().assetId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantity', 'avgBuyPrice', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(assetId) && isVerified() && isOwner(userId);
+      }
+
+      match /trades/{tradeId} {
+        allow get: if isValidId(userId) && isValidId(tradeId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(tradeId) && isVerified() && isOwner(userId) &&
+          isValidTrade(incoming(), userId) &&
+          incoming().status in ['filled', 'open'] &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(tradeId) && isVerified() && isOwner(userId) &&
+          isValidTrade(incoming(), userId) &&
+          existing().status == 'open' &&
+          incoming().status in ['filled', 'canceled'] &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'price', 'totalValue', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /alerts/{alertId} {
+        allow get: if isValidId(userId) && isValidId(alertId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(alertId) && isVerified() && isOwner(userId) &&
+          isValidAlert(incoming(), userId) &&
+          incoming().triggered == false &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(alertId) && isVerified() && isOwner(userId) &&
+          isValidAlert(incoming(), userId) &&
+          existing().triggered == false &&
+          incoming().triggered == true &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['triggered', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(alertId) && isVerified() && isOwner(userId);
+      }
+
+      match /miningRigs/{rigId} {
+        allow get: if isValidId(userId) && isValidId(rigId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(rigId) && isVerified() && isOwner(userId) &&
+          isValidMiningRig(incoming(), userId) &&
+          incoming().totalRewardsUsd == 0 &&
+          incoming().blocksFound == 0 &&
+          incoming().startedAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(rigId) && isVerified() && isOwner(userId) &&
+          isValidMiningRig(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAt', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['totalRewardsUsd', 'blocksFound', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(rigId) && isVerified() && isOwner(userId);
+      }
+
+      match /miningBlocks/{blockId} {
+        allow get: if isValidId(userId) && isValidId(blockId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(blockId) && isVerified() && isOwner(userId) &&
+          isValidMiningBlock(incoming(), userId) &&
+          incoming().foundAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /partnerLinks/{partnerId} {
+        allow get: if isValidId(userId) && isValidId(partnerId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(partnerId) && isVerified() && isOwner(userId) &&
+          isValidPartnerLink(incoming(), userId, partnerId) &&
+          incoming().verificationStatus == 'pending' &&
+          incoming().totalBonusPaidOut == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(partnerId) && isAdmin() &&
+          isValidPartnerLink(incoming(), userId, partnerId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'totalBonusPaidOut', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(partnerId) && isVerified() && isOwner(userId);
+      }
+
+      match /adCredits/{creditId} {
+        allow get: if isValidId(userId) && isValidId(creditId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(creditId) && isVerified() && isOwner(userId) &&
+          isValidAdCredit(incoming(), userId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    match /withdrawalRequests/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(withdrawalId) && isVerified() &&
+        isValidWithdrawal(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(withdrawalId) && isAdmin() &&
+        isValidWithdrawal(incoming()) &&
+        existing().status == 'pending' &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /subscriptionPayments/{paymentId} {
+      allow get: if isValidId(paymentId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(paymentId) && isVerified() &&
+        isValidSubscriptionPayment(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        incoming().status in ['pending', 'submitted'] &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(paymentId) && isVerified() &&
+        isValidSubscriptionPayment(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'submitted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['txHash', 'status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isSignedIn() && (existing().referredUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (
+        resource.data.referredUserId == request.auth.uid ||
+        isAdmin() ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          resource.data.referrerCode == get(/databases/$(database)/documents/users/$(request.auth.uid)).data.referralCode)
+      );
+      allow create: if isValidId(referralId) && isVerified() &&
+        isValidReferral(incoming()) &&
+        incoming().referredUserId == request.auth.uid &&
+        incoming().referredEmail == request.auth.token.email &&
+        incoming().status == 'pending' &&
+        incoming().commissionUsd == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(referralId) && isAdmin() &&
+        isValidReferral(incoming()) &&
+        incoming().referredUserId == existing().referredUserId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'commissionUsd', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /colocatedMiners/{minerId} {
+      allow get: if isValidId(minerId) && isVerified();
+      allow list: if isVerified();
+      allow create: if isValidId(minerId) && isAdmin() &&
+        isValidColocatedMiner(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(minerId) && isAdmin() &&
+        isValidColocatedMiner(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(minerId) && isAdmin();
+    }
+
+    match /hashpowerOrders/{orderId} {
+      allow get: if isValidId(orderId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isValidId(orderId) && isVerified() &&
+        isValidHashpowerOrder(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        (
+          incoming().status in ['pending_payment', 'submitted'] ||
+          (incoming().status == 'active' && incoming().paymentMethod == 'exchange_api' && incoming().externalOrderId.size() > 0)
+        ) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().source != 'colocated_fleet' ||
+          exists(/databases/$(database)/documents/colocatedMiners/$(incoming().minerId))
+        );
+      allow update: if isValidId(orderId) && isVerified() &&
+        isValidHashpowerOrder(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status == 'pending_payment' &&
+            incoming().status == 'submitted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['txHash', 'status', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().status in ['pending_payment', 'submitted'] &&
+            incoming().status == 'canceled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+      allow delete: if false;
+    }
+  }
+}

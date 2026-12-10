@@ -1,0 +1,6 @@
+{
+  "name": "Smart Tracker — Signals & Trading",
+  "description": "Real-time crypto and forex markets, technical indicator signals with Take Profit & Stop Loss levels, paper trading terminal, portfolio tracking, and rewards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
