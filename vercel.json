@@ -1,5 +1,16 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
-  "framework": "vite"
+  "framework": "vite",
+  "functions": {
+    "api/index.ts": {
+      "includeFiles": "firebase-applet-config.json"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index" },
+    { "source": "/auth/github/callback", "destination": "/api/index" },
+    { "source": "/ads.txt", "destination": "/api/index" },
+    { "source": "/((?!api/|assets/|src/assets/|manifest\\.json|icon-).*)", "destination": "/index.html" }
+  ]
 }

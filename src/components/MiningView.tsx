@@ -6,7 +6,6 @@ import {
   ChevronUp,
   Cloud,
   Copy,
-  Cpu,
   ExternalLink,
   HardDrive,
   Layers,
@@ -713,7 +712,7 @@ export function MiningView({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-slate-100 flex items-center gap-1.5">
-                      <Cpu className="w-4 h-4 text-amber-400" />
+                      <Pickaxe className="w-4 h-4 text-amber-400" />
                       Own Hardware
                     </span>
                     <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">
@@ -1205,7 +1204,7 @@ export function MiningView({
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="w-9 h-9 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
-                            <Cpu className={`w-4 h-4 ${isRunning ? 'text-emerald-400' : 'text-slate-500'}`} />
+                            <Pickaxe className={`w-4 h-4 ${isRunning ? 'text-emerald-400' : 'text-slate-500'}`} />
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">

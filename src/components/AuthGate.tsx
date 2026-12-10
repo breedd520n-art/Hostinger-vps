@@ -162,9 +162,10 @@ export function AuthGate({ referralCode, market }: AuthGateProps) {
             )}
           </button>
 
-          <p className="text-xs text-slate-500 text-center">
-            Founded by Joel Oakley · Non-custodial analytical workspace
-          </p>
+          <div className="text-xs text-slate-500 text-center space-y-1">
+            <p>Founded by Joel Oakley · BEZZLE BEZZLE ENT. (Reg. #15945/2026)</p>
+            <p className="text-[11px] text-slate-600">Non-custodial analytical &amp; execution workspace</p>
+          </div>
         </div>
       </div>
     </div>

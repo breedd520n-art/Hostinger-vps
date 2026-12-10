@@ -13,8 +13,12 @@ const ADMIN_EMAIL = 'uglyhead777@gmail.com';
 
 let firebaseApiKey = '';
 try {
-  const fbCfgPath = path.resolve(__dirname, 'firebase-applet-config.json');
-  if (fs.existsSync(fbCfgPath)) {
+  const candidates = [
+    path.resolve(__dirname, 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+  ];
+  const fbCfgPath = candidates.find((p) => fs.existsSync(p));
+  if (fbCfgPath) {
     const parsed = JSON.parse(fs.readFileSync(fbCfgPath, 'utf8')) as { apiKey?: string };
     firebaseApiKey = parsed.apiKey || '';
   }
@@ -704,12 +708,24 @@ function parseCookies(cookieHeader: string | undefined): Record<string, string> 
   return out;
 }
 
-function getAppBaseUrl(): string {
-  const raw = process.env.APP_URL || `http://localhost:${PORT}`;
-  return raw.replace(/\/+$/, '');
+function getAppBaseUrl(req?: express.Request): string {
+  const envUrl = (process.env.APP_URL || '').trim();
+  if (envUrl) return envUrl.replace(/\/+$/, '');
+  if (req) {
+    const forwardedHost = req.headers['x-forwarded-host'];
+    const host = (Array.isArray(forwardedHost) ? forwardedHost[0] : forwardedHost) || req.headers.host;
+    if (host) {
+      const forwardedProto = req.headers['x-forwarded-proto'];
+      const proto =
+        (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto) ||
+        (host.includes('localhost') || host.startsWith('127.') ? 'http' : 'https');
+      return `${proto}://${host}`.replace(/\/+$/, '');
+    }
+  }
+  return `http://localhost:${PORT}`;
 }
 
-async function startServer() {
+export async function createApp(): Promise<express.Express> {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json());
@@ -742,11 +758,11 @@ async function startServer() {
       account: session
         ? { login: session.login, name: session.name, email: session.email, avatarUrl: session.avatarUrl }
         : null,
-      callbackUrl: `${getAppBaseUrl()}/auth/github/callback`,
+      callbackUrl: `${getAppBaseUrl(req)}/auth/github/callback`,
     });
   });
 
-  app.get('/api/auth/github/url', (_req, res) => {
+  app.get('/api/auth/github/url', (req, res) => {
     const clientId = (process.env.GITHUB_CLIENT_ID || '').trim();
     if (!isValidGithubClientId(clientId)) {
       res.status(400).json({
@@ -781,7 +797,7 @@ async function startServer() {
       maxAge: 10 * 60 * 1000,
     });
 
-    const redirectUri = `${getAppBaseUrl()}/auth/github/callback`;
+    const redirectUri = `${getAppBaseUrl(req)}/auth/github/callback`;
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
@@ -832,7 +848,7 @@ async function startServer() {
           client_id: clientId,
           client_secret: clientSecret,
           code,
-          redirect_uri: `${getAppBaseUrl()}/auth/github/callback`,
+          redirect_uri: `${getAppBaseUrl(req)}/auth/github/callback`,
         }),
       });
       const tokenData = (await tokenRes.json()) as { access_token?: string; error?: string };
@@ -905,7 +921,7 @@ async function startServer() {
   app.get(['/auth/github/callback', '/auth/github/callback/'], handleGithubCallback);
 
   app.post('/api/auth/github/logout', (req, res) => {
-    const expectedOrigin = new URL(getAppBaseUrl()).origin;
+    const expectedOrigin = new URL(getAppBaseUrl(req)).origin;
     if (req.headers.origin !== expectedOrigin) {
       res.status(403).json({ error: 'Invalid request origin.' });
       return;
@@ -2014,6 +2030,12 @@ async function startServer() {
     res.type('text/plain').send(`google.com, ${pubId}, DIRECT, f08c47fec0942fa0\n`);
   });
 
+  return app;
+}
+
+async function startServer() {
+  const app = await createApp();
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -2039,4 +2061,12 @@ async function startServer() {
   });
 }
 
-startServer();
+const isDirectEntry =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectEntry && !process.env.VERCEL) {
+  startServer();
+}
